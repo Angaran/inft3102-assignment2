@@ -1,78 +1,186 @@
-import Image from "next/image";
-import { Geist, Geist_Mono } from "next/font/google";
+import Link from "next/link";
+import { GetServerSidePropsContext } from "next";
+import { getPosts } from "../lib/contentful";
+import { useState } from "react";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+export async function getServerSideProps(context: GetServerSidePropsContext) {
+  const pageParam = Array.isArray(context.query.page)
+    ? context.query.page[0]
+    : context.query.page;
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+  const searchParam = Array.isArray(context.query.search)
+    ? context.query.search[0]
+    : context.query.search;
 
-export default function Home() {
+  const tagParam = Array.isArray(context.query.tag)
+    ? context.query.tag[0]
+    : context.query.tag;
+
+  const page = parseInt(pageParam || "1");
+  const search = searchParam || "";
+  const tag = tagParam || "";
+
+  const limit = 5;
+  const skip = (page - 1) * limit;
+
+  const { posts, total } = await getPosts({
+    limit,
+    skip,
+    search,
+    tag,
+  });
+
+  const totalPages = Math.ceil(total / limit);
+
+  return {
+    props: {
+      posts,
+      page,
+      totalPages,
+      search,
+      tag,
+    },
+  };
+}
+
+export default function Home({
+  posts,
+  page,
+  totalPages,
+  search,
+  tag,
+}: {
+  posts: any[];
+  page: number;
+  totalPages: number;
+  search: string;
+  tag: string;
+}) {
+
+
+  const [fact, setFact] = useState("");
+
+  const [quote, setQuote] = useState("");
+
+
+  async function getFact() {
+    try {
+      const res = await fetch("/api/randomTech");
+      const data = await res.json();
+      setFact(data.fact);
+    } catch (error) {
+      console.error("Error fetching fact:", error);
+    }
+  }
+
+  async function getQuote() {
+    try {
+      const res = await fetch("/api/randomQuote");
+      const data = await res.json();
+      setQuote(data.quote);
+    } catch (error) {
+      console.error("Error fetching quote:", error);
+    }
+  }
+  
+
   return (
-    <div
-      className={`${geistSans.className} ${geistMono.className} flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black`}
-    >
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <main className="max-w-3xl mx-auto p-6">
+      <h1 className="text-4xl font-bold mb-8">My Blog</h1>
+
+      {/* Random Tech Fact */}
+      <div className="mb-6 p-4 border rounded bg-gray-50">
+        <button
+          onClick={getFact}
+          className="px-4 py-2 bg-blue-500 text-white rounded"
+        >
+          Get Random Tech Fact
+        </button>
+
+        {fact && <p className="mt-4 text-lg">{fact}</p>}
+      </div>
+
+      {/* Search Filters */}
+      <form method="GET" className="mb-8 flex gap-4">
+        <input
+          name="search"
+          key={search}
+          defaultValue={search}
+          className="border px-3 py-2 rounded w-1/2"
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the index.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+
+        <input
+          name="tag"
+          key={tag}
+          defaultValue={tag}
+          className="border px-3 py-2 rounded w-1/2"
+        />
+
+        <button className="px-4 py-2 bg-blue-500 text-white rounded">
+          Apply
+        </button>
+      </form>
+
+      {posts.length === 0 && <p>No posts found.</p>}
+
+      {posts.map((post) => (
+        <article key={post.id} className="mb-10 border-b pb-6">
+          <h2 className="text-2xl font-semibold text-blue-600 hover:underline">
+            <Link href={`/posts/${post.slug}`}>{post.title}</Link>
+          </h2>
+          <p className="text-sm text-gray-500">{post.date}</p>
+          <p className="mt-2">{post.excerpt}</p>
+
+          {post.tags && (
+            <div className="mt-2 flex gap-2">
+              {post.tags.map((t: string) => (
+                <Link
+                  href={`/?tag=${t}`}
+                  key={t}
+                  className="text-xs bg-gray-200 px-2 py-1 rounded"
+                >
+                  #{t}
+                </Link>
+              ))}
+            </div>
+          )}
+        </article>
+      ))}
+
+      <div className="flex justify-between mt-8">
+        {page > 1 ? (
+          <Link
+            href={`/?page=${page - 1}&search=${search}&tag=${tag}`}
+            className="px-4 py-2 bg-gray-200 rounded"
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs/pages/getting-started?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            ← Previous
+          </Link>
+        ) : (
+          <span />
+        )}
+
+        {page < totalPages ? (
+          <Link
+            href={`/?page=${page + 1}&search=${search}&tag=${tag}`}
+            className="px-4 py-2 bg-gray-200 rounded"
           >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+            Next →
+          </Link>
+        ) : (
+          <span />
+        )}
+      </div>
+
+      <div className="mb-6 p-4 border rounded bg-gray-50">
+  <button
+    onClick={getQuote}
+    className="px-4 py-2 bg-green-600 text-white rounded"
+  >
+    Get Random Quote
+  </button>
+
+  {quote && <p className="mt-4 text-lg italic">{quote}</p>}
+</div>
+    </main>
   );
 }
